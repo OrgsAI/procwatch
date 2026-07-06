@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# procwatch launcher: build once (release), run, open the browser.
+# Usage: ./procwatch [port] [--review SECS] [--llm "CMD"]   (port defaults to 7788)
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+bin="$here/target/release/procwatch"
+
+# First bare numeric arg is the port (for the browser open); flags pass through.
+port=7788
+for a in "$@"; do
+  case "$a" in
+    --*) break ;;
+    ''|*[!0-9]*) ;;
+    *) port="$a"; break ;;
+  esac
+done
+
+for src in main.rs sys.rs operator.rs index.html; do
+  if [ ! -x "$bin" ] || [ "$here/src/$src" -nt "$bin" ]; then
+    echo "building procwatch..."
+    ( cd "$here" && cargo build --release )
+    break
+  fi
+done
+
+( sleep 1; open "http://127.0.0.1:${port}" >/dev/null 2>&1 || true ) &
+exec "$bin" "$@"

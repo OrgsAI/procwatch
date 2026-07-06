@@ -1,0 +1,22 @@
+[package]
+name = "procwatch"
+version = "0.1.0"
+edition = "2021"
+description = "Activity Monitor 2.0: agent-aware process/memory dashboard for a busy dev Mac. Pure Rust, zero dependencies."
+license = "MIT"
+repository = "https://github.com/orgsai/procwatch"
+homepage = "https://orgs.ai"
+readme = "README.md"
+keywords = ["process", "monitor", "macos", "agents", "memory"]
+categories = ["command-line-utilities", "development-tools"]
+
+# Deliberately no [dependencies]. std-only, on purpose:
+# the whole tool is one small binary that shells out to ps/lsof/git/sysctl.
+
+[[bin]]
+name = "procwatch"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = "s"   # small binary; this is a localhost tool, not a hot loop
+strip = true      # (no LTO: keeps rebuilds fast; this isn't perf-critical)

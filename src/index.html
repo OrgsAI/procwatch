@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>procwatch</title>
+<style>
+  :root{
+    --bg:#0b0d0c; --panel:rgba(255,255,255,.035); --line:rgba(255,255,255,.08);
+    --txt:rgba(255,255,255,.92); --dim:rgba(255,255,255,.58); --faint:rgba(255,255,255,.4);
+    --signal:#00FF94; --live:#10B981; --warn:#F5A623; --danger:#FF5C5C;
+    --mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{max-width:100%;overflow-x:hidden}
+  body{margin:0;background:var(--bg);color:var(--txt);-webkit-font-smoothing:antialiased;
+    font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif}
+  a{color:inherit}
+  .wrap{max-width:1060px;margin:0 auto;padding:26px 20px 64px}
+  h1{font-size:19px;font-weight:650;letter-spacing:-.01em;margin:0 0 3px}
+  .sub{color:var(--faint);font-size:12.5px;margin-bottom:20px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    padding:16px 18px;margin-bottom:14px;overflow:hidden}
+  .row{display:flex;align-items:center;gap:12px;min-width:0}
+  .spread{justify-content:space-between}
+  .muted{color:var(--dim)} .faint{color:var(--faint)}
+  .num{font-variant-numeric:tabular-nums}
+  /* memory bars */
+  .bar{height:8px;border-radius:5px;background:rgba(255,255,255,.07);overflow:hidden;flex:1}
+  .bar > i{display:block;height:100%;background:var(--signal);transition:width .4s}
+  .bar.hot > i{background:var(--danger)}
+  .bar.warm > i{background:var(--warn)}
+  .metric{min-width:108px}
+  .metric b{display:block;font-size:17px;font-weight:640;font-variant-numeric:tabular-nums}
+  .metric span{font-size:11px;color:var(--faint)}
+  /* badges + buttons */
+  .badge{font-size:11px;padding:1px 8px;border-radius:20px;border:1px solid var(--line);
+    color:var(--dim);white-space:nowrap;flex:none}
+  .badge.live{color:var(--live);border-color:rgba(16,185,129,.4)}
+  .badge.dead{color:var(--danger);border-color:rgba(255,92,92,.4)}
+  .badge.sig{color:var(--signal);border-color:rgba(0,255,148,.35)}
+  .badge.mono{font-family:var(--mono);font-size:10.5px}
+  button{font:inherit;font-size:13px;color:var(--txt);background:rgba(255,255,255,.06);
+    border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer;flex:none;
+    display:inline-flex;align-items:center;gap:6px}
+  button:hover{border-color:var(--dim)}
+  button.kill{color:var(--danger);border-color:rgba(255,92,92,.28)}
+  button.kill:hover{background:rgba(255,92,92,.10);border-color:var(--danger)}
+  button.go{color:var(--signal);border-color:rgba(0,255,148,.3)}
+  button.go:hover{background:rgba(0,255,148,.08)}
+  button.iconbtn{padding:5px 7px}
+  .ic{width:13px;height:13px;flex:none;display:block}
+  .chev{display:inline-block;width:12px;color:var(--faint);transition:transform .15s;flex:none}
+  .chev.open{transform:rotate(90deg)}
+  .connect{margin-top:10px;padding:11px 13px;background:rgba(245,166,35,.06);
+    border:1px solid rgba(245,166,35,.25);border-radius:8px;font-size:12.5px;line-height:1.6}
+  .connect code{font-family:var(--mono);font-size:11.5px;background:rgba(0,0,0,.35);
+    padding:1px 6px;border-radius:5px;white-space:nowrap}
+  input{font:inherit;color:var(--txt);background:rgba(0,0,0,.32);
+    border:1px solid var(--line);border-radius:8px;padding:9px 12px;width:100%}
+  input:focus{outline:none;border-color:var(--signal)}
+  .item{display:flex;align-items:center;gap:10px;padding:8px 2px;
+    border-top:1px solid var(--line);min-width:0}
+  .list > .item:first-child,.members > .item:first-child{border-top:0}
+  .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pid{color:var(--faint);font-size:12px;min-width:54px;font-variant-numeric:tabular-nums;
+    font-family:var(--mono);flex:none}
+  .sz{min-width:74px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums;flex:none}
+  .age{min-width:42px;text-align:right;color:var(--faint);font-variant-numeric:tabular-nums;flex:none}
+  .sectitle{font-size:13px;font-weight:600;color:var(--txt);margin:0 0 12px}
+  .chip{cursor:pointer;user-select:none}
+  .members{margin:6px 0 4px 0;padding-left:8px;border-left:1px solid var(--line)}
+  .drawer{margin:2px 0 8px 62px;padding:9px 11px;background:rgba(0,0,0,.26);
+    border:1px solid var(--line);border-radius:8px;font-size:12.5px;line-height:1.6}
+  .dline{overflow-wrap:anywhere;word-break:break-word}
+  .dk{display:inline-block;min-width:38px;color:var(--signal);font-size:11px;font-weight:600}
+  .drawer .dline{font-family:var(--mono);font-size:11.5px}
+  .drawer .dk{font-family:-apple-system,system-ui,sans-serif}
+  .hint{font-size:11.5px;color:var(--faint);margin-top:4px;line-height:1.5}
+  .reviews{margin:8px 0 2px}
+  .review{padding:9px 11px;margin-bottom:6px;background:rgba(0,255,148,.05);
+    border:1px solid rgba(0,255,148,.15);border-radius:8px;font-size:12.5px;line-height:1.55}
+  .rt{display:block;font-size:10.5px;color:var(--faint);margin-bottom:3px;font-variant-numeric:tabular-nums}
+  .chat{max-height:340px;overflow-y:auto;margin:8px 0 2px;display:flex;flex-direction:column}
+  .chat:empty{display:none}
+  .msg{padding:8px 11px;margin-bottom:7px;border-radius:10px;font-size:13px;line-height:1.55;max-width:92%}
+  .msg.you{background:rgba(255,255,255,.06);align-self:flex-end}
+  .msg.operator{background:rgba(0,255,148,.06);border:1px solid rgba(0,255,148,.14);align-self:flex-start}
+  .msgwho{display:block;font-size:10px;color:var(--faint);margin-bottom:2px}
+  .proposal{margin-top:9px;padding:9px 11px;background:rgba(255,92,92,.06);
+    border:1px solid rgba(255,92,92,.18);border-radius:8px}
+  #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);
+    background:#12201a;border:1px solid rgba(0,255,148,.3);color:var(--txt);
+    padding:10px 18px;border-radius:9px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none}
+  #toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="row" style="gap:10px">
+    <h1>procwatch</h1>
+    <span class="badge mono">Rust &middot; zero dependencies</span>
+  </div>
+  <div class="sub">Activity Monitor 2.0: processes and memory, with context &middot; localhost only &middot; <span id="clock" class="faint"></span></div>
+
+  <!-- memory -->
+  <div class="panel">
+    <div class="row" style="gap:22px;flex-wrap:wrap">
+      <div class="metric"><b id="m-swap">-</b><span>Swap used / total</span></div>
+      <div class="bar" id="swapbar" style="max-width:260px"><i style="width:0"></i></div>
+      <div class="metric"><b id="m-ram">-</b><span>Physical RAM</span></div>
+      <div class="metric"><b id="m-comp">-</b><span>Compressed</span></div>
+      <div class="metric"><b id="m-wired">-</b><span>Wired</span></div>
+      <div class="metric"><b id="m-free">-</b><span>Free</span></div>
+      <div style="flex:1"></div>
+      <button id="refresh">refresh</button>
+    </div>
+  </div>
+
+  <!-- operator -->
+  <div class="panel">
+    <div class="row spread">
+      <div class="row" style="gap:10px"><div class="sectitle" style="margin:0">Operator</div>
+        <span class="badge mono" id="backend" hidden></span></div>
+      <button id="reviewnow">review now</button></div>
+    <div class="hint" id="op-hint">A live agent with oversight over these processes, thinking via a
+      model CLI on your own machine. It answers questions and proposes actions; it can never act
+      alone. You confirm every kill.</div>
+    <div id="connect" class="connect" hidden></div>
+    <div id="reviews" class="reviews"></div>
+    <div id="chat" class="chat"></div>
+    <div class="row" style="margin-top:10px">
+      <input id="prompt" placeholder='ask the operator... e.g. "anything safe to clean up?" or "what is pid 240?"'>
+      <button class="go" id="ask">ask</button>
+    </div>
+    <div class="hint">Quick actions:
+      <span class="badge sig chip" data-intent="dead">dead servers</span>
+      <span class="badge sig chip" data-intent="waiter">waiter shells</span>
+      <span class="badge sig chip" data-intent="claude">idle claude</span></div>
+    <div id="intent-out"></div>
+  </div>
+
+  <!-- dev servers -->
+  <div class="panel" id="servers-panel" hidden>
+    <div class="sectitle">Dev servers</div>
+    <div class="list" id="servers"></div>
+  </div>
+
+  <!-- groups -->
+  <div class="panel">
+    <div class="row spread"><div class="sectitle">Processes by app</div><div class="faint" id="totproc"></div></div>
+    <div class="list" id="groups"></div>
+  </div>
+
+  <!-- browser tabs -->
+  <div class="panel">
+    <div class="row spread"><div class="sectitle">Browser tabs</div>
+      <button id="loadtabs">load tabs</button></div>
+    <div class="hint">Reads open tab URLs from running browsers (Chrome, Safari, Arc, Brave, Edge).
+      The OS cannot tie a tab to a renderer PID, so this is the only reliable source of a Chrome tab URL.
+      First use asks macOS for Automation permission.</div>
+    <div class="list" id="tabs"></div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+const $=s=>document.querySelector(s), el=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e;};
+// Tiny inline SVG icon set (stroke follows the button's text color).
+const ICONS={
+  x:'<path d="M4 4l8 8M12 4l-8 8"/>',
+  refresh:'<path d="M13.5 8a5.5 5.5 0 1 1-1.61-3.89M13.5 2.6v3h-3"/>',
+  send:'<path d="M2.5 8h10M9 4.5L12.5 8 9 11.5"/>',
+  eye:'<path d="M1.5 8s2.4-4.2 6.5-4.2S14.5 8 14.5 8s-2.4 4.2-6.5 4.2S1.5 8 1.5 8z"/><circle cx="8" cy="8" r="1.8"/>',
+  tabs:'<rect x="2" y="4" width="12" height="9" rx="1.5"/><path d="M2 6.8h12M4.2 5.4h.01M6 5.4h.01"/>',
+  chevron:'<path d="M6 4l4 4-4 4"/>'
+};
+const icon=n=>`<svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${ICONS[n]}</svg>`;
+const GB=1073741824, MB=1048576;
+function fsize(b){ return b>=GB? (b/GB).toFixed(2)+'G' : Math.round(b/MB)+'M'; }
+function fkb(kb){ return fsize(kb*1024); }
+function age(s){ if(s>=86400)return Math.floor(s/86400)+'d'; if(s>=3600)return Math.floor(s/3600)+'h'; if(s>=60)return Math.floor(s/60)+'m'; return s+'s'; }
+function toast(t){ const n=$('#toast'); n.textContent=t; n.classList.add('show'); clearTimeout(n._t); n._t=setTimeout(()=>n.classList.remove('show'),3200); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+// Open a live detail drawer for one pid (network peers, env, parent chain).
+let DETAIL=new Set();  // pids with an open drawer; survive + re-fetch on refresh
+async function loadDetail(pid, drawer){
+  drawer.innerHTML='<span class="faint">loading...</span>';
+  try{
+    const d=await (await fetch('/api/detail?pid='+pid)).json();
+    drawer.innerHTML='';
+    const line=(k,v)=>drawer.append(el('div','dline',`<span class="dk">${k}</span> ${v}`));
+    if(d.cmd) line('cmd', esc(d.cmd));
+    if(d.peers&&d.peers.length) line('net', d.peers.map(p=>esc(p.host)).join(', '));
+    if(d.env&&d.env.length) line('env', d.env.map(esc).join('&nbsp;&nbsp;'));
+    if(d.parents&&d.parents.length) line('tree', d.parents.map(p=>esc(p.name)+'('+p.pid+')').join(' &lt; '));
+    if(!(d.peers&&d.peers.length)&&!(d.env&&d.env.length)) drawer.append(el('div','faint','no open network peers or telling env vars for this one'));
+    const ask=el('button',null,'ask operator about this'); ask.style.marginTop='8px';
+    ask.onclick=()=>{ askOperator('What is this process, why is it running, and is it safe to stop?', pid);
+      document.querySelector('#chat').scrollIntoView({behavior:'smooth',block:'center'}); };
+    drawer.append(ask);
+  }catch(e){ drawer.innerHTML='<span class="faint">detail failed: '+esc(''+e)+'</span>'; }
+}
+
+let SNAP=null;
+async function load(){
+  try{
+    SNAP = await (await fetch('/api/snapshot')).json();
+    render();
+    $('#clock').textContent = 'updated '+new Date().toLocaleTimeString();
+  }catch(e){ toast('snapshot failed: '+e); }
+}
+async function kill(pids, tree, label){
+  if(!pids.length){ toast('nothing to kill'); return; }
+  if(!confirm(`Send SIGTERM to ${pids.length} process${pids.length>1?'es':''}${tree?' (and their trees)':''}?\n${label||pids.join(', ')}`)) return;
+  const r = await (await fetch('/api/kill',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({pids,tree:!!tree})})).json();
+  toast(`killed ${r.killed.length}${r.skipped.length?', skipped '+r.skipped.length:''}`);
+  setTimeout(load, 400);
+}
+
+let EXPANDED=new Set();  // group names kept open across auto-refresh re-renders
+let ORDER=[];            // frozen row order (group names) while any group is expanded
+function render(){
+  const m=SNAP.mem;
+  $('#m-swap').textContent = fsize(m.swap_used)+' / '+fsize(m.swap_total);
+  $('#m-ram').textContent = fsize(m.phys);
+  $('#m-comp').textContent = fsize(m.compressor);
+  $('#m-wired').textContent = fsize(m.wired);
+  $('#m-free').textContent = fsize(m.free);
+  const pct = m.swap_total? m.swap_used/m.swap_total : 0;
+  const bar=$('#swapbar'); bar.className='bar'+(pct>.9?' hot':pct>.7?' warm':'');
+  bar.firstElementChild.style.width=(pct*100).toFixed(0)+'%';
+
+  // dev servers
+  const sp=$('#servers-panel'), sv=$('#servers'); sv.innerHTML='';
+  if(SNAP.servers.length){
+    sp.hidden=false;
+    SNAP.servers.forEach(s=>{
+      const d=el('div','item');
+      d.append(el('span','badge '+(s.listening?'live':'dead'), s.listening?'LIVE':'DEAD'));
+      d.append(el('span','grow', `<b>:${s.port}</b> <span class="muted">${s.worktree||'?'}</span> <span class="faint">${s.branch||''}</span>`));
+      d.append(el('span','age', 'up '+age(s.uptime_s)));
+      d.append(el('span','sz', fkb(s.rss_kb)));
+      const b=el('button','kill',icon('x')+'<span>kill</span>'); b.onclick=()=>kill([s.root],true,`:${s.port} ${s.worktree}`); d.append(b);
+      sv.append(d);
+    });
+  } else sp.hidden=true;
+
+  // groups
+  const groups={};
+  SNAP.procs.forEach(p=>{ (groups[p.group]=groups[p.group]||{rss:0,ps:[]}); groups[p.group].rss+=p.rss_kb; groups[p.group].ps.push(p); });
+  // Freeze row order while any group is expanded: reuse the last sorted order
+  // (new groups append at the bottom). Re-sort by RSS only when all collapsed.
+  let names;
+  if(EXPANDED.size && ORDER.length){
+    const known=ORDER.filter(n=>groups[n]);
+    const extra=Object.keys(groups).filter(n=>!ORDER.includes(n)).sort((a,b)=>groups[b].rss-groups[a].rss);
+    names=[...known,...extra];
+  } else {
+    names=Object.keys(groups).sort((a,b)=>groups[b].rss-groups[a].rss);
+    ORDER=names.slice();
+  }
+  $('#totproc').textContent = SNAP.procs.length+' processes';
+  const g=$('#groups'); g.innerHTML='';
+  names.forEach(name=>{
+    const info=groups[name];
+    const d=el('div','item');
+    const chip=el('span','grow chip', `<span class="chev${EXPANDED.has(name)?' open':''}">${icon('chevron')}</span><span class="badge">${info.ps.length}</span> ${name}`);
+    d.append(chip);
+    d.append(el('span','sz', fkb(info.rss)));
+    const kb=el('button','kill',icon('x')+'<span>kill all</span>');
+    kb.onclick=()=>kill(info.ps.map(p=>p.pid),true,name+' ('+info.ps.length+' procs)');
+    d.append(kb);
+    g.append(d);
+    // expandable member list; stays open across refreshes via EXPANDED
+    const mem=el('div','members'); mem.style.display=EXPANDED.has(name)?'block':'none';
+    info.ps.sort((a,b)=>b.rss_kb-a.rss_kb).forEach(p=>{
+      const r=el('div','item');
+      r.append(el('span','pid', p.pid));
+      const lbl=(p.role?`<span class="badge mono">${esc(p.role)}</span> `:'')+`<span class="faint">${esc(p.cmd||name)}</span>`;
+      const cell=el('span','grow chip', lbl); cell.title=p.cmd||name;
+      r.append(cell);
+      r.append(el('span','sz', fkb(p.rss_kb)));
+      r.append(el('span','age', age(p.uptime_s)));
+      const kb2=el('button','kill iconbtn',icon('x')); kb2.title='kill pid '+p.pid;
+      kb2.onclick=()=>kill([p.pid],false,'pid '+p.pid); r.append(kb2);
+      mem.append(r);
+      // click a row to open a live detail drawer (net peers, env, parent chain)
+      const drawer=el('div','drawer'); drawer.style.display=DETAIL.has(p.pid)?'block':'none'; mem.append(drawer);
+      if(DETAIL.has(p.pid)) loadDetail(p.pid, drawer);
+      cell.onclick=()=>{
+        if(DETAIL.has(p.pid)){ DETAIL.delete(p.pid); drawer.style.display='none'; drawer.innerHTML=''; }
+        else { DETAIL.add(p.pid); drawer.style.display='block'; loadDetail(p.pid, drawer); }
+      };
+    });
+    g.append(mem);
+    chip.onclick=()=>{
+      const chev=chip.querySelector('.chev');
+      if(EXPANDED.has(name)){ EXPANDED.delete(name); mem.style.display='none'; if(chev)chev.classList.remove('open'); }
+      else { EXPANDED.add(name); mem.style.display='block'; if(chev)chev.classList.add('open'); }
+    };
+  });
+}
+
+// ---- quick rule-based intents (PREVIEW ONLY; kills nothing on its own) ----
+function runIntent(key){
+  const out=$('#intent-out'); out.innerHTML='';
+  const I=SNAP.intents;
+  const byPid={}; SNAP.procs.forEach(p=>byPid[p.pid]=p);
+
+  // Each target: pid to signal, tree flag, and a human note.
+  let matched=null, tree=false, targets=[], note='';
+  if(key==='dead'){ matched='dead dev servers'; tree=true;
+    targets=I.dead_servers.map(d=>({pid:d.root, note:d.label}));
+    note='Orphaned dev servers not listening on any port. Safe to kill (whole tree).'; }
+  else if(key==='waiter'){ matched='waiter shells'; tree=false;
+    targets=I.waiter_shells.map(pid=>({pid}));
+    note='Leaked until/grep waiter shells. Safe residue.'; }
+  else if(key==='claude'){ matched='claude sessions (no active build)'; tree=false;
+    targets=I.claude_idle.pids.map(pid=>({pid}));
+    note='These have no tsc/commit/build running, but one may still be a session you are using. Pick carefully.'; }
+  else { return; }
+
+  const card=el('div','panel'); card.style.margin='12px 0 0';
+  card.append(el('div','row spread', `<b>${matched}</b><span class="faint">${targets.length} candidate${targets.length!==1?'s':''}, none selected</span>`));
+  card.append(el('div','hint','Nothing is killed until you tick a box and confirm. Tick only what you want gone.'));
+  card.append(el('div','muted',note));
+  if(!targets.length){ card.append(el('div','faint','Nothing matched. Good.')); out.append(card); return; }
+
+  const list=el('div','list'); list.style.marginTop='8px';
+  const boxes=[];
+  targets.forEach(t=>{
+    const p=byPid[t.pid]||{};
+    const r=el('div','item');
+    const cb=el('input'); cb.type='checkbox'; cb.style.width='auto'; cb.style.flex='none'; cb.dataset.pid=t.pid; boxes.push(cb);
+    r.append(cb);
+    r.append(el('span','pid', t.pid));
+    r.append(el('span','grow faint', t.note || p.cmd || p.group || ''));
+    r.append(el('span','age', p.uptime_s?age(p.uptime_s):''));
+    r.append(el('span','sz', p.rss_kb?fkb(p.rss_kb):''));
+    cb.onchange=upd;
+    list.append(r);
+  });
+  card.append(list);
+
+  const bar=el('div','row'); bar.style.marginTop='10px';
+  const all=el('button',null,'select all'); all.onclick=()=>{ const v=boxes.some(b=>!b.checked); boxes.forEach(b=>b.checked=v); upd(); };
+  const btn=el('button','kill',icon('x')+'<span class="klabel">kill selected (0)</span>'); btn.disabled=true;
+  btn.onclick=()=>{ const pids=boxes.filter(b=>b.checked).map(b=>+b.dataset.pid); kill(pids,tree,matched); };
+  function upd(){ const n=boxes.filter(b=>b.checked).length; btn.querySelector('.klabel').textContent=`kill selected (${n})`; btn.disabled=n===0; }
+  bar.append(all,btn);
+  card.append(bar);
+  out.append(card);
+}
+
+// ---- browser tabs (on-demand; triggers a one-time Automation prompt) ----
+async function loadTabs(){
+  const t=$('#tabs'); t.innerHTML='<div class="hint">reading browsers... grant permission if macOS prompts</div>';
+  try{
+    const d=await (await fetch('/api/tabs')).json();
+    t.innerHTML='';
+    if(!d.tabs.length){
+      t.innerHTML='<div class="hint">No tabs found. Either no scriptable browser is running, or Automation permission was denied (System Settings &gt; Privacy &amp; Security &gt; Automation).</div>';
+      return;
+    }
+    $('#loadtabs span').textContent='reload ('+d.tabs.length+')';
+    d.tabs.forEach(tab=>{
+      const r=el('div','item');
+      r.append(el('span','badge', esc(tab.browser.split(' ')[0])));
+      const cell=el('span','grow', `${esc(tab.title||'(untitled)')} <span class="faint">${esc(tab.url)}</span>`);
+      cell.title=tab.url;
+      r.append(cell);
+      t.append(r);
+    });
+  }catch(e){ t.innerHTML='<div class="hint">tabs failed: '+esc(''+e)+'</div>'; }
+}
+$('#loadtabs').onclick=loadTabs;
+
+// ---- live operator (thinks via a local model CLI; proposes, never executes) ----
+function fmtTime(t){ return new Date(t*1000).toLocaleTimeString(); }
+
+// Which model CLI the operator thinks with (GET /api/config). Default claude -p;
+// swappable via --llm / PROCWATCH_LLM. If the command is not on PATH, show how
+// to connect one instead of failing quietly on first ask.
+let CONFIG={llm:'claude -p',available:true,review_secs:0};
+async function loadConfig(){
+  try{
+    CONFIG=await (await fetch('/api/config')).json();
+    const b=$('#backend'); b.textContent=CONFIG.llm; b.hidden=false;
+    if(CONFIG.available) b.classList.add('live');
+    if(!CONFIG.available){
+      const c=$('#connect'); c.hidden=false;
+      c.innerHTML='<b>Connect a model.</b> The operator thinks with a model CLI on your machine, '
+        +'and <code>'+esc(CONFIG.llm)+'</code> was not found on PATH. If you use Claude Code, the '
+        +'<code>claude</code> CLI works out of the box (your subscription, no API key). '
+        +'Or point procwatch at any command that reads a prompt on stdin and prints a reply: '
+        +'<code>./procwatch --llm "ollama run llama3.2"</code> or '
+        +'<code>PROCWATCH_LLM="llm -m gpt-4o-mini" ./procwatch</code>. '
+        +'Everything else on this page works without one.';
+    }
+  }catch(e){}
+}
+
+function appendChat(who, text){
+  const c=$('#chat');
+  const m=el('div','msg '+who);
+  m.innerHTML=`<span class="msgwho">${who}</span><span class="msgtext">${esc(text).replace(/\n/g,'<br>')}</span>`;
+  c.append(m); c.scrollTop=c.scrollHeight;
+  return m;
+}
+async function askOperator(question, pid){
+  if(!question) return;
+  appendChat('you', pid?`[pid ${pid}] ${question}`:question);
+  const m=appendChat('operator',`thinking... (runs ${CONFIG.llm}, may take a while)`);
+  try{
+    const d=await (await fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(pid?{q:question,pid}:{q:question})})).json();
+    m.querySelector('.msgtext').innerHTML=esc(d.answer).replace(/\n/g,'<br>');
+    if(d.propose_kill&&d.propose_kill.length) renderProposal(d.propose_kill, m);
+  }catch(e){ m.querySelector('.msgtext').textContent='operator error: '+e; }
+  $('#chat').scrollTop=$('#chat').scrollHeight;
+}
+// The operator can PROPOSE kills; the human still ticks + confirms (custody gate).
+function renderProposal(pids, host){
+  const byPid={}; SNAP.procs.forEach(p=>byPid[p.pid]=p);
+  const card=el('div','proposal');
+  card.append(el('div','faint','Operator proposes stopping these. Tick what you want; nothing dies until you confirm.'));
+  const boxes=[];
+  pids.forEach(pid=>{
+    const p=byPid[pid]||{};
+    const r=el('div','item');
+    const cb=el('input'); cb.type='checkbox'; cb.style.flex='none'; cb.style.width='auto'; cb.dataset.pid=pid; boxes.push(cb);
+    r.append(cb);
+    r.append(el('span','pid', pid));
+    r.append(el('span','grow faint', esc(p.cmd||p.group||'')));
+    card.append(r);
+  });
+  const btn=el('button','kill',icon('x')+'<span class="klabel">kill selected (0)</span>'); btn.disabled=true; btn.style.marginTop='8px';
+  boxes.forEach(b=>b.onchange=()=>{const n=boxes.filter(x=>x.checked).length;btn.querySelector('.klabel').textContent=`kill selected (${n})`;btn.disabled=!n;});
+  btn.onclick=()=>kill(boxes.filter(b=>b.checked).map(b=>+b.dataset.pid), false, 'operator proposal');
+  card.append(btn);
+  host.append(card);
+}
+
+// ---- proactive review feed ----
+async function loadReviews(){
+  try{
+    const d=await (await fetch('/api/reviews')).json();
+    const box=$('#reviews');
+    if(!d.reviews.length){
+      box.innerHTML='<div class="hint">'+(CONFIG.review_secs>0
+        ?`No reviews yet. The operator surveys the machine every ${Math.max(1,Math.round(CONFIG.review_secs/60))} min, or press review now.`
+        :'No reviews yet. Press review now for an on-demand survey; launch with <code>--review 600</code> if you want it to survey on its own.')+'</div>';
+      return;
+    }
+    box.innerHTML='';
+    d.reviews.forEach(rv=>{
+      const r=el('div','review');
+      r.innerHTML=`<span class="rt">${fmtTime(rv.t)}</span><span class="rtext">${esc(rv.text).replace(/\n/g,'<br>')}</span>`;
+      box.append(r);
+    });
+  }catch(e){}
+}
+async function reviewNow(){
+  const b=$('#reviewnow'), lbl=b.querySelector('span');
+  b.disabled=true; if(lbl)lbl.textContent='reviewing...';
+  try{ await fetch('/api/review',{method:'POST'}); await loadReviews(); }
+  catch(e){}
+  b.disabled=false; if(lbl)lbl.textContent='review now';
+}
+
+$('#ask').onclick=()=>{ const v=$('#prompt').value.trim(); if(v){ askOperator(v); $('#prompt').value=''; } };
+$('#prompt').addEventListener('keydown',e=>{ if(e.key==='Enter'){ const v=$('#prompt').value.trim(); if(v){ askOperator(v); $('#prompt').value=''; } } });
+$('#reviewnow').onclick=reviewNow;
+document.querySelectorAll('.chip[data-intent]').forEach(c=>c.onclick=()=>runIntent(c.dataset.intent));
+$('#refresh').onclick=load;
+// icons on the static buttons (labels live in a span so later updates keep the icon)
+$('#refresh').innerHTML=icon('refresh')+'<span>refresh</span>';
+$('#reviewnow').innerHTML=icon('eye')+'<span>review now</span>';
+$('#ask').innerHTML=icon('send')+'<span>ask</span>';
+$('#loadtabs').innerHTML=icon('tabs')+'<span>load tabs</span>';
+load(); setInterval(load, 5000);
+loadConfig().then(loadReviews); setInterval(loadReviews, 30000);
+</script>
+</body>
+</html>
