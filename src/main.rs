@@ -64,7 +64,7 @@ fn main() {
     };
 
     operator::init(llm, review_secs);
-    println!("procwatch (Rust, zero dependencies) -> http://{addr}  (ctrl-c to stop)");
+    println!("Activity Monitor 2.0 (procwatch; Rust, zero dependencies) -> http://{addr}  (ctrl-c to stop)");
     println!(
         "  operator: {} | proactive review: {}",
         operator::backend(),
