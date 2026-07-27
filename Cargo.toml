@@ -2,9 +2,9 @@
 name = "procwatch"
 version = "0.1.0"
 edition = "2021"
-description = "Activity Monitor 2.0: agent-aware process/memory dashboard for a busy dev Mac. Pure Rust, zero dependencies."
+description = "Activity Monitor 2.0: Mac process/memory dashboard with a passive ask agent (roadmap: guarded proactive autonomy). Pure Rust, zero dependencies."
 license = "MIT"
-repository = "https://github.com/orgsai/procwatch"
+repository = "https://github.com/OrgsAI/ActivityMonitor2.0"
 homepage = "https://orgs.ai"
 readme = "README.md"
 keywords = ["process", "monitor", "macos", "agents", "memory"]

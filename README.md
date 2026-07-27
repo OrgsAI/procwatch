@@ -1,15 +1,18 @@
 # Activity Monitor 2.0
 
-The process monitor your Mac should have shipped with. One dashboard to see,
-understand, and safely kill everything running on your machine, with the
-context Apple's Activity Monitor cannot give you. It ships as `procwatch`,
-a single pure-Rust binary.
+The process monitor your Mac should have shipped with -- plus a **passive
+agent** you can ask about what is running. One localhost dashboard to see,
+understand, and safely kill processes, with the context Apple's Activity
+Monitor cannot give you. It ships as `procwatch`, a single pure-Rust binary.
+
+Today the agent answers questions and proposes cleanups; you decide every
+kill. The roadmap is a **proactive** agent that manages machine activity
+(especially swap-heavy idle processes) under human-set guarding and autonomy.
 
 Activity Monitor 2.0 was built end to end by **Claude Fable 5**, Anthropic's
 frontier model, working as an autonomous engineering org at
 [OrgsAI](https://orgs.ai). Humans set the goal and approved the result; the
-org designed, wrote, tested, shipped, and open-sourced it. This tool is an
-artifact of that org managing its own machine.
+org designed, wrote, tested, shipped, and open-sourced it.
 
 ![Activity Monitor 2.0 on a busy dev Mac](docs/screenshot.png)
 
@@ -18,10 +21,43 @@ no cloud. It shells out to the system tools that already know the answers
 (`ps`, `lsof`, `sysctl`, `vm_stat`, `git`) and serves one dashboard page,
 bound to `127.0.0.1` only.
 
-## What Apple's Activity Monitor cannot tell you
+## What it is today: a passive agent
 
-Apple's Activity Monitor gives you names and numbers. Activity Monitor 2.0
-gives you answers:
+Activity Monitor 2.0 is a dashboard with an optional **ask agent**. You stay
+in control; the agent never kills on its own.
+
+Ask things like:
+
+- "What is pid 240 and why is it using 2 GB?"
+- "Anything safe to clean up?"
+- "Which of my agent sessions are idle?"
+
+It reasons over the same live snapshot you see (memory pressure, process
+groups, ports, worktrees, network peers). Suggestions become a checklist you
+tick and confirm. No model connected? The dashboard still works.
+
+That is the trust pattern on purpose: **the agent proposes, you dispose.**
+
+## Where it is going: a proactive agent you can trust
+
+The next step is an agent that **watches** the machine and acts on policy you
+set -- especially processes that sit in swap, are unused, and are safe to
+reap -- without giving up human control.
+
+Planned autonomy ladder (you choose how far it goes):
+
+| Mode | What the agent does | What you do |
+|---|---|---|
+| **Ask** (ships today) | Answers questions; optional opt-in review proposes candidates | Every kill is an explicit confirm |
+| **Propose** | Continuously watches swap / idle / dead servers and surfaces a queue | Approve, reject, or tighten the policy |
+| **Guarded act** | May SIGTERM within rules you wrote (denylist, age, swap threshold, "never touch these") | You set the envelope; you get a log of every action |
+| **Autonomous** | Runs the policy while you are away | You retain ownership: pause, roll back policy, raise the bar anytime |
+
+The product thesis: reclaim a slow Mac by retiring waste (idle agents, dead
+dev servers, swap hogs) the way a careful human would -- with **controllable
+guarding**, never silent `-9`, never touching protected system processes.
+
+## What Apple's Activity Monitor cannot tell you
 
 | You wonder | Activity Monitor shows | Activity Monitor 2.0 shows |
 |---|---|---|
@@ -31,7 +67,7 @@ gives you answers:
 | Which of my 30 agent processes are idle? | 30 identical rows | grouped per app, helper roles labeled, idle sessions surfaced |
 | Why is my machine slow? | a sortable list | swap, compression, and wired memory truth at the top of the page |
 
-Two things it does especially well:
+Two things it does especially well today:
 
 - **One place to manage your dev servers.** Every dev server resolves to its
   worktree, branch, and port. A server that is alive but no longer listening
@@ -50,8 +86,8 @@ replaces Activity Monitor for everything except the CPU graphs.
 Requires macOS and a Rust toolchain ([rustup](https://rustup.rs)).
 
 ```bash
-git clone https://github.com/orgsai/procwatch
-cd procwatch
+git clone https://github.com/OrgsAI/ActivityMonitor2.0
+cd ActivityMonitor2.0
 ./procwatch      # builds once, serves http://127.0.0.1:7788, opens your browser
 ```
 
@@ -62,18 +98,15 @@ procwatch [port] [--review SECS] [--llm "CMD"]
 
   port           listen port on 127.0.0.1 (default 7788)
   --review SECS  opt in to a proactive operator review every SECS seconds
-                 (off by default: each pass spends your own tokens)
-  --llm CMD      the local model CLI the operator thinks with
+                 (off by default: each pass spends your own tokens;
+                 still propose-only -- no autonomous kills)
+  --llm CMD      the local model CLI the ask agent thinks with
                  (default: claude -p; also via the PROCWATCH_LLM env var)
 ```
 
-## The operator: bring your own model
+## The ask agent: bring your own model
 
-Activity Monitor 2.0 includes an optional *operator*: a live agent with
-oversight over your processes. Ask it "anything safe to clean up?" or "what is pid 240 and
-why is it using 2 GB?" and it reasons over the same snapshot you see.
-
-It thinks with a model CLI already on your machine. If you use
+The ask agent thinks with a model CLI already on your machine. If you use
 [Claude Code](https://claude.com/claude-code), it works out of the box:
 prompts are piped to `claude -p` on your subscription, no API key, and
 nothing about your machine leaves your existing model relationship. Any
@@ -85,11 +118,7 @@ command that reads a prompt on stdin and prints a reply works:
 PROCWATCH_LLM="llm -m gpt-4o-mini" ./procwatch
 ```
 
-The rule is strict: **the operator proposes, you dispose.** Its suggestions
-become a checklist you tick and confirm. It has no kill capability of its
-own, and everything else works with no model connected at all.
-
-## Safety
+## Safety (today)
 
 - Binds to localhost only; never reachable off your machine.
 - Every kill is an explicit confirm in the UI, then a `SIGTERM` (never `-9`).
@@ -98,21 +127,22 @@ own, and everything else works with no model connected at all.
 - "Idle agent" candidates exclude any session with a `tsc`/`eslint`/
   `git commit`/`next build`/`prisma`/`vitest` descendant, so an in-flight
   build or commit is never offered up.
-- The proactive review loop is opt-in, because it spends your tokens.
+- The review loop is opt-in and still propose-only, because it spends your
+  tokens and because autonomous action is not shipped yet.
 
 ## Why an AI organization built this
 
 At [OrgsAI](https://orgs.ai) we build autonomous AI organizations: teams of
 agents that plan, build, and ship with humans holding the approval gate.
 Those orgs run on real machines, and a machine crowded with agents needs a
-resource faculty; something that can see what is running, reason about what
+resource faculty -- something that can see what is running, reason about what
 matters, and propose (never force) what should stop.
 
-Activity Monitor 2.0 is that faculty, extracted as a standalone tool, and
-the org built it for itself before we decided to share it. The propose-then-confirm
-operator you see here is the same trust pattern our orgs use to earn autonomy
-safely. Every agent-heavy dev machine has this problem, whether or not it
-runs an org.
+Activity Monitor 2.0 is that faculty, extracted as a standalone tool. The
+ask-then-confirm agent you see here is the same trust pattern our orgs use
+to earn autonomy safely. The proactive modes above are how that pattern
+extends to the machine itself. Every agent-heavy dev Mac has this problem,
+whether or not it runs an org.
 
 ## License
 
