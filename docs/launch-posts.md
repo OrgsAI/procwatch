@@ -1,6 +1,13 @@
-# Launch posts (slop-fixer clean)
+# Launch posts
 
-Paste-ready drafts after `/slop-fixer`. Do not invent claims beyond the repo.
+**System of record:** OrgsAI tenant cell
+
+`~/.orgsai/repos/orgs-ai/projects/activity-monitor-2-0/launch-posts.md`
+
+(company-root Project `activity-monitor-2-0`). Edit there first; this file is a
+public mirror for anyone browsing the GitHub repo.
+
+---
 
 ## X / Twitter
 
