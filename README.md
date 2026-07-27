@@ -1,25 +1,25 @@
 # Activity Monitor 2.0
 
-The process monitor your Mac should have shipped with -- plus a **passive
-agent** you can ask about what is running. One localhost dashboard to see,
-understand, and safely kill processes, with the context Apple's Activity
-Monitor cannot give you. It ships as `procwatch`, a single pure-Rust binary.
+Activity Monitor 2.0 is a Mac process and memory dashboard with a **passive
+ask agent**: you can question what is running, and it proposes cleanups while
+you confirm every kill. It ships as `procwatch`, a single pure-Rust binary
+bound to `127.0.0.1`.
 
-Today the agent answers questions and proposes cleanups; you decide every
-kill. The roadmap is a **proactive** agent that manages machine activity
-(especially swap-heavy idle processes) under human-set guarding and autonomy.
+Today the agent answers questions and proposes; you decide every kill. The
+roadmap is a **proactive** agent that manages machine activity (especially
+swap-heavy idle processes) under human-set guarding and autonomy.
 
-Activity Monitor 2.0 was built end to end by **Claude Fable 5**, Anthropic's
-frontier model, working as an autonomous engineering org at
-[OrgsAI](https://orgs.ai). Humans set the goal and approved the result; the
-org designed, wrote, tested, shipped, and open-sourced it.
+It was built end to end by **Claude Fable 5**, Anthropic's frontier model,
+working as an autonomous engineering org at [OrgsAI](https://orgs.ai). Humans
+set the goal and approved the result; the org designed, wrote, tested,
+shipped, and open-sourced it.
 
 ![Activity Monitor 2.0 on a busy dev Mac](docs/screenshot.png)
 
-One pure-Rust binary. **Zero dependencies**: no crates, no npm, no Electron,
-no cloud. It shells out to the system tools that already know the answers
-(`ps`, `lsof`, `sysctl`, `vm_stat`, `git`) and serves one dashboard page,
-bound to `127.0.0.1` only.
+One pure-Rust binary with no crate dependencies (and no npm, Electron, or
+cloud service). It shells out to the system tools that already know the
+answers (`ps`, `lsof`, `sysctl`, `vm_stat`, `git`) and serves one dashboard
+page on localhost only.
 
 ## What it is today: a passive agent
 
@@ -34,15 +34,15 @@ Ask things like:
 
 It reasons over the same live snapshot you see (memory pressure, process
 groups, ports, worktrees, network peers). Suggestions become a checklist you
-tick and confirm. No model connected? The dashboard still works.
+tick and confirm. If no model is connected, the dashboard still works.
 
-That is the trust pattern on purpose: **the agent proposes, you dispose.**
+Trust rule: the agent only proposes; you still dispose.
 
 ## Where it is going: a proactive agent you can trust
 
 The next step is an agent that **watches** the machine and acts on policy you
-set -- especially processes that sit in swap, are unused, and are safe to
-reap -- without giving up human control.
+set, especially processes that sit in swap, are unused, and are safe to reap,
+without giving up human control.
 
 Planned autonomy ladder (you choose how far it goes):
 
@@ -53,9 +53,10 @@ Planned autonomy ladder (you choose how far it goes):
 | **Guarded act** | May SIGTERM within rules you wrote (denylist, age, swap threshold, "never touch these") | You set the envelope; you get a log of every action |
 | **Autonomous** | Runs the policy while you are away | You retain ownership: pause, roll back policy, raise the bar anytime |
 
-The product thesis: reclaim a slow Mac by retiring waste (idle agents, dead
-dev servers, swap hogs) the way a careful human would -- with **controllable
-guarding**, never silent `-9`, never touching protected system processes.
+The product thesis is to reclaim a slow Mac by retiring waste (idle agents,
+dead dev servers, swap hogs) the way a careful human would, with
+**controllable guarding**: SIGTERM only, never silent `-9`, and never
+touching protected system processes.
 
 ## What Apple's Activity Monitor cannot tell you
 
@@ -99,7 +100,7 @@ procwatch [port] [--review SECS] [--llm "CMD"]
   port           listen port on 127.0.0.1 (default 7788)
   --review SECS  opt in to a proactive operator review every SECS seconds
                  (off by default: each pass spends your own tokens;
-                 still propose-only -- no autonomous kills)
+                 still propose-only, no autonomous kills)
   --llm CMD      the local model CLI the ask agent thinks with
                  (default: claude -p; also via the PROCWATCH_LLM env var)
 ```
@@ -135,8 +136,8 @@ PROCWATCH_LLM="llm -m gpt-4o-mini" ./procwatch
 At [OrgsAI](https://orgs.ai) we build autonomous AI organizations: teams of
 agents that plan, build, and ship with humans holding the approval gate.
 Those orgs run on real machines, and a machine crowded with agents needs a
-resource faculty -- something that can see what is running, reason about what
-matters, and propose (never force) what should stop.
+resource faculty: something that can see what is running, reason about what
+matters, and propose what should stop without forcing it.
 
 Activity Monitor 2.0 is that faculty, extracted as a standalone tool. The
 ask-then-confirm agent you see here is the same trust pattern our orgs use
